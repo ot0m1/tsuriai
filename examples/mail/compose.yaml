@@ -1,0 +1,39 @@
+services:
+  app-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+      MYSQL_DATABASE: app
+    volumes:
+      - ./app.sql:/docker-entrypoint-initdb.d/app.sql:ro
+    healthcheck:
+      test: ["CMD", "mysql", "-h127.0.0.1", "-uroot", "-e", "SELECT 1 FROM app.accounts LIMIT 1"]
+      interval: 2s
+      retries: 60
+
+  mail-db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: tsuriai
+      POSTGRES_DB: mail
+    volumes:
+      - ./mail.sql:/docker-entrypoint-initdb.d/mail.sql:ro
+    healthcheck:
+      test: ["CMD", "psql", "-h", "127.0.0.1", "-U", "postgres", "-d", "mail", "-c", "SELECT 1 FROM mailboxes LIMIT 1"]
+      interval: 2s
+      retries: 60
+
+  tsuriai:
+    build: ../..
+    command: ["-c", "/etc/tsuriai.yaml"]
+    environment:
+      APP_DSN: root@tcp(app-db:3306)/app
+      MAIL_DSN: postgres://postgres:tsuriai@mail-db:5432/mail?sslmode=disable
+    volumes:
+      - ./tsuriai.yaml:/etc/tsuriai.yaml:ro
+      - ./maildir:/data/mail:ro
+    depends_on:
+      app-db:
+        condition: service_healthy
+      mail-db:
+        condition: service_healthy

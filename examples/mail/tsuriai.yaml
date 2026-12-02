@@ -1,0 +1,47 @@
+sources:
+  - name: app
+    driver: mysql
+    dsn_env: APP_DSN
+    query: SELECT email, plan FROM accounts WHERE deleted = 0
+    key:
+      columns: [email]
+      transform:
+        - trim: true
+        - lower: true
+
+  - name: mailserver
+    driver: postgres
+    dsn_env: MAIL_DSN
+    query: SELECT address, quota_plan FROM mailboxes
+    key:
+      columns: [address]
+      transform:
+        - lower: true
+
+  - name: maildir
+    driver: command
+    command: [find, /data/mail, -mindepth, "2", -maxdepth, "2", -type, d]
+    columns: [path]
+    key:
+      columns: [path]
+      transform:
+        - regex: ^/data/mail/([^/]+)/([^/]+)$
+          replace: $2@$1
+
+rules:
+  - name: every-account-has-a-mailbox
+    type: equal
+    a: app
+    b: mailserver
+  - name: every-mailbox-has-a-maildir
+    type: equal
+    a: mailserver
+    b: maildir
+  - name: plan-matches
+    type: field
+    a: app
+    b: mailserver
+    field_a: plan
+    field_b: quota_plan
+
+recheck: 5s

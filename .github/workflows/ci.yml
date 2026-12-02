@@ -1,0 +1,31 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+  example:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: run example
+        working-directory: examples/mail
+        run: |
+          set +e
+          docker compose run --rm --build tsuriai > out.txt
+          code=$?
+          set -e
+          cat out.txt
+          test "$code" -eq 1
+          grep -q 'only in app: carol@example.com' out.txt
+          grep -q 'only in maildir: frank@example.com' out.txt
+          grep -q 'mismatch: bob@example.com' out.txt
